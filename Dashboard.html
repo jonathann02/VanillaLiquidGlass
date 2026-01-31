@@ -1,0 +1,987 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Gaming Dashboard (Vanilla Liquid Glass)</title>
+  <style>
+    :root{
+      --bg1:#4a0e4e;
+      --bg2:#2a0030;
+      --bg3:#1a001f;
+      --text: rgba(255,255,255,.92);
+      --muted: rgba(255,255,255,.66);
+      --line: rgba(255,255,255,.12);
+      --glass: rgba(255,255,255,.08);
+      --glass2: rgba(255,255,255,.06);
+      --shadow: 0 24px 60px rgba(0,0,0,.45);
+      --shadow2: 0 12px 30px rgba(0,0,0,.32);
+      --r: 22px;
+      --r2: 16px;
+      --blur: 18px;
+    }
+
+    *{ box-sizing:border-box; }
+    html,body{ height:100%; }
+    body{
+      margin:0;
+      font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial;
+      color: var(--text);
+      overflow-x:hidden;
+      background:
+        radial-gradient(1100px 700px at 58% 24%, rgba(255,80,120,.22), transparent 60%),
+        radial-gradient(900px 650px at 18% 8%, rgba(190,120,255,.18), transparent 62%),
+        radial-gradient(900px 650px at 88% 72%, rgba(255,140,60,.12), transparent 60%),
+        linear-gradient(135deg, var(--bg1), var(--bg2) 55%, var(--bg3));
+    }
+
+    /* Soft grain to avoid flat gradients */
+    body::before{
+      content:"";
+      position:fixed; inset:0;
+      background-image:
+        radial-gradient(circle at 10% 20%, rgba(255,255,255,.06) 0 1px, transparent 2px),
+        radial-gradient(circle at 80% 30%, rgba(255,255,255,.05) 0 1px, transparent 2px),
+        radial-gradient(circle at 35% 70%, rgba(255,255,255,.05) 0 1px, transparent 2px);
+      background-size: 180px 180px;
+      mix-blend-mode: overlay;
+      opacity:.35;
+      pointer-events:none;
+    }
+
+    /* ===== SVG filter defs (refraction / displacement) ===== */
+    svg#filters{ position:absolute; width:0; height:0; }
+
+    /* ===== Layout ===== */
+    .app{
+      min-height:100vh;
+      display:grid;
+      grid-template-columns: 260px 1fr 330px;
+      grid-template-rows: 86px 1fr;
+      gap: 18px;
+      padding: 18px;
+    }
+
+    header{
+      grid-column: 1 / -1;
+      display:flex;
+      align-items:center;
+      gap: 16px;
+      padding: 12px;
+    }
+
+    .brand{
+      width: 260px;
+      display:flex;
+      align-items:center;
+      gap: 10px;
+      padding: 10px 12px;
+    }
+
+    .brand .logo{
+      width: 36px; height: 36px;
+      border-radius: 12px;
+      background:
+        radial-gradient(circle at 30% 25%, rgba(255,255,255,.55), rgba(255,255,255,.08) 55%, transparent 60%),
+        linear-gradient(135deg, rgba(255,90,140,.75), rgba(140,95,255,.7));
+      box-shadow: 0 12px 25px rgba(0,0,0,.35);
+      position:relative;
+      overflow:hidden;
+    }
+    .brand .logo::after{
+      content:"";
+      position:absolute; inset:-40%;
+      background: radial-gradient(circle at 30% 30%, rgba(255,255,255,.45), transparent 55%);
+      transform: rotate(18deg);
+      opacity:.75;
+      filter: blur(1px);
+    }
+    .brand .title{
+      display:flex;
+      flex-direction:column;
+      line-height:1.05;
+    }
+    .brand .title strong{ font-weight: 700; letter-spacing: .2px; }
+    .brand .title span{ font-size: 12px; color: var(--muted); }
+
+    .search{
+      flex:1;
+      display:flex;
+      align-items:center;
+      gap: 10px;
+    }
+
+    .search .bar{
+      flex:1;
+      height: 52px;
+      border-radius: 18px;
+      position:relative;
+    }
+
+    .top-actions{
+      display:flex;
+      gap: 10px;
+      align-items:center;
+    }
+
+    .pill{
+      height: 52px;
+      display:flex;
+      align-items:center;
+      gap: 10px;
+      padding: 0 14px;
+      border-radius: 18px;
+    }
+
+    /* ===== Liquid Glass base ===== */
+    .glass{
+      position:relative;
+      border-radius: var(--r);
+      background: linear-gradient(135deg, rgba(255,255,255,.10), rgba(255,255,255,.04));
+      border: 1px solid rgba(255,255,255,.12);
+      box-shadow: var(--shadow2);
+      backdrop-filter: blur(var(--blur)) saturate(120%);
+      -webkit-backdrop-filter: blur(var(--blur)) saturate(120%);
+      overflow:hidden;
+      isolation:isolate;
+    }
+
+    /* Refraction layer: warps whatever is behind the element (approximation).
+       Note: CSS filter:url(#...) is best in Chromium; Firefox support varies with backdrop-filter.
+    */
+    .glass::before{
+      content:"";
+      position:absolute; inset:-22px;
+      background:
+        radial-gradient(900px 420px at 30% 25%, rgba(255,255,255,.14), transparent 55%),
+        radial-gradient(700px 380px at 75% 65%, rgba(255,255,255,.10), transparent 60%),
+        linear-gradient(180deg, rgba(255,255,255,.10), rgba(255,255,255,.03));
+      filter: url(#lgDisplace);
+      opacity: .75;
+      mix-blend-mode: overlay;
+      pointer-events:none;
+      transform: translateZ(0);
+    }
+
+    /* Specular highlight + inner edge glow */
+    .glass::after{
+      content:"";
+      position:absolute; inset:0;
+      background:
+        linear-gradient(140deg, rgba(255,255,255,.34), rgba(255,255,255,0) 38%),
+        radial-gradient(800px 260px at 22% 18%, rgba(255,255,255,.22), transparent 60%),
+        radial-gradient(900px 340px at 80% 85%, rgba(255,255,255,.12), transparent 64%);
+      opacity:.55;
+      pointer-events:none;
+    }
+
+    .glass > *{ position:relative; z-index:1; }
+
+    /* Subtle liquid ripple on hover */
+    .glass.is-ripple{
+      transition: transform .25s ease, box-shadow .25s ease;
+      will-change: transform;
+    }
+    .glass.is-ripple:hover{
+      transform: translateY(-2px);
+      box-shadow: 0 26px 65px rgba(0,0,0,.5);
+    }
+
+    /* Optional stronger refraction on hover by swapping filter id */
+    .glass.is-ripple:hover::before{ filter: url(#lgDisplaceStrong); }
+
+    /* ===== Left Sidebar ===== */
+    aside.left{
+      grid-row: 2;
+      display:flex;
+      flex-direction:column;
+      gap: 14px;
+      padding: 12px;
+    }
+
+    .nav{
+      display:flex;
+      flex-direction:column;
+      gap: 6px;
+      padding: 10px;
+    }
+
+    .nav a{
+      display:flex;
+      align-items:center;
+      gap: 12px;
+      padding: 10px 12px;
+      border-radius: 14px;
+      color: rgba(255,255,255,.78);
+      text-decoration:none;
+      border: 1px solid transparent;
+      background: transparent;
+      transition: background .18s ease, border-color .18s ease, color .18s ease;
+    }
+    .nav a:hover{
+      background: rgba(255,255,255,.06);
+      border-color: rgba(255,255,255,.10);
+      color: rgba(255,255,255,.92);
+    }
+    .nav a.active{
+      background: rgba(255,255,255,.10);
+      border-color: rgba(255,255,255,.16);
+      color: rgba(255,255,255,.95);
+    }
+
+    .ico{
+      width: 18px; height: 18px;
+      opacity:.9;
+      flex: 0 0 18px;
+    }
+
+    .divider{ height:1px; background: rgba(255,255,255,.10); margin: 6px 10px; }
+
+    .sidebar-footer{
+      margin-top:auto;
+      display:flex;
+      justify-content:space-between;
+      align-items:center;
+      padding: 10px;
+      gap: 10px;
+    }
+    .logout{
+      font-size: 13px;
+      color: rgba(255,255,255,.75);
+      display:flex;
+      align-items:center;
+      gap: 8px;
+    }
+    .mini-btn{
+      width: 44px; height: 44px;
+      border-radius: 16px;
+      display:grid;
+      place-items:center;
+    }
+
+    /* ===== Main content ===== */
+    main{
+      grid-row: 2;
+      display:flex;
+      flex-direction:column;
+      gap: 18px;
+      min-width:0;
+    }
+
+    .hero{
+      height: 380px;
+      display:grid;
+      grid-template-columns: 1.2fr .8fr;
+      gap: 16px;
+      padding: 18px;
+    }
+
+    .hero-left{
+      display:flex;
+      flex-direction:column;
+      gap: 12px;
+      padding: 8px 8px 10px 8px;
+      min-width: 0;
+    }
+
+    .badge{
+      display:inline-flex;
+      align-items:center;
+      gap: 8px;
+      font-size: 12px;
+      color: rgba(255,255,255,.82);
+      padding: 6px 10px;
+      border-radius: 999px;
+      background: rgba(255,255,255,.08);
+      border: 1px solid rgba(255,255,255,.12);
+      width: fit-content;
+    }
+
+    h1{
+      margin: 2px 0 0;
+      font-size: clamp(28px, 2.4vw, 42px);
+      line-height: 1.06;
+      letter-spacing: .2px;
+    }
+
+    .sub{
+      max-width: 56ch;
+      color: var(--muted);
+      font-size: 13px;
+      line-height: 1.45;
+    }
+
+    .cta-row{ display:flex; gap: 12px; align-items:center; margin-top: 8px; }
+
+    .btn{
+      height: 44px;
+      border-radius: 14px;
+      padding: 0 16px;
+      border: 1px solid rgba(255,255,255,.10);
+      color: rgba(255,255,255,.92);
+      background: rgba(255,255,255,.08);
+      cursor:pointer;
+      transition: transform .15s ease, background .15s ease, border-color .15s ease;
+    }
+    .btn:hover{ transform: translateY(-1px); background: rgba(255,255,255,.10); border-color: rgba(255,255,255,.14); }
+
+    .btn.primary{
+      border-color: rgba(255,60,110,.28);
+      background:
+        radial-gradient(120px 60px at 30% 20%, rgba(255,255,255,.26), transparent 60%),
+        linear-gradient(135deg, rgba(255,70,120,.80), rgba(255,40,90,.55));
+      box-shadow: 0 18px 35px rgba(255,60,110,.18);
+    }
+
+    .pager{
+      margin-top:auto;
+      display:flex;
+      align-items:center;
+      justify-content:space-between;
+      padding-top: 10px;
+    }
+
+    .dots{ display:flex; gap: 8px; align-items:center; }
+    .dot{
+      width: 7px; height: 7px; border-radius: 99px;
+      background: rgba(255,255,255,.25);
+    }
+    .dot.on{ background: rgba(255,255,255,.68); }
+
+    .hero-art{
+      border-radius: calc(var(--r) - 4px);
+      overflow:hidden;
+      position:relative;
+      min-height: 100%;
+      background:
+        radial-gradient(800px 520px at 70% 40%, rgba(255,100,140,.35), rgba(0,0,0,0) 60%),
+        radial-gradient(720px 520px at 30% 60%, rgba(150,120,255,.26), rgba(0,0,0,0) 62%),
+        linear-gradient(160deg, rgba(255,255,255,.08), rgba(255,255,255,0) 40%),
+        linear-gradient(135deg, rgba(30,5,40,.85), rgba(10,0,20,.88));
+      border: 1px solid rgba(255,255,255,.10);
+      box-shadow: inset 0 0 0 1px rgba(255,255,255,.06);
+    }
+
+    /* A simple "trading-ish" artwork using SVG (no external image) */
+    .hero-art svg{ position:absolute; inset:0; width:100%; height:100%; }
+
+    .hero-art .caption{
+      position:absolute;
+      left: 14px; right: 14px; bottom: 14px;
+      display:flex;
+      justify-content:space-between;
+      gap: 10px;
+      align-items:flex-end;
+    }
+
+    .stat{
+      display:flex;
+      flex-direction:column;
+      gap: 4px;
+      background: rgba(0,0,0,.18);
+      border: 1px solid rgba(255,255,255,.10);
+      padding: 10px 12px;
+      border-radius: 14px;
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+    }
+    .stat b{ font-size: 14px; }
+    .stat span{ font-size: 12px; color: rgba(255,255,255,.72); }
+
+    /* ===== Recommendations row ===== */
+    .section-title{
+      display:flex;
+      align-items:center;
+      justify-content:space-between;
+      padding: 0 2px;
+    }
+    .section-title h2{
+      margin: 0;
+      font-size: 20px;
+      letter-spacing:.2px;
+    }
+
+    .rail{
+      display:flex;
+      gap: 14px;
+      overflow:auto;
+      padding-bottom: 2px;
+      scroll-snap-type: x mandatory;
+      -webkit-overflow-scrolling: touch;
+    }
+    .rail::-webkit-scrollbar{ height: 10px; }
+    .rail::-webkit-scrollbar-thumb{ background: rgba(255,255,255,.12); border-radius: 999px; }
+
+    .card{
+      width: 280px;
+      flex: 0 0 auto;
+      padding: 14px;
+      border-radius: var(--r2);
+      scroll-snap-align: start;
+    }
+
+    .thumb{
+      height: 150px;
+      border-radius: 14px;
+      border: 1px solid rgba(255,255,255,.10);
+      background:
+        radial-gradient(420px 180px at 22% 30%, rgba(255,120,140,.35), transparent 62%),
+        radial-gradient(520px 220px at 70% 70%, rgba(110,120,255,.28), transparent 60%),
+        linear-gradient(135deg, rgba(255,255,255,.08), rgba(0,0,0,0) 35%),
+        linear-gradient(135deg, rgba(12,0,22,.85), rgba(18,4,28,.88));
+      overflow:hidden;
+      position:relative;
+    }
+    .thumb::after{
+      content:"";
+      position:absolute; inset:-18px;
+      background: radial-gradient(circle at 35% 35%, rgba(255,255,255,.22), transparent 58%);
+      opacity:.5;
+      filter: url(#lgDisplace);
+      mix-blend-mode: overlay;
+      pointer-events:none;
+    }
+
+    .card h3{
+      margin: 12px 0 8px;
+      font-size: 14px;
+      letter-spacing:.2px;
+    }
+    .meta{
+      display:flex;
+      gap: 8px;
+      flex-wrap:wrap;
+    }
+
+    .tag{
+      font-size: 11px;
+      color: rgba(255,255,255,.78);
+      padding: 4px 8px;
+      border-radius: 999px;
+      border: 1px solid rgba(255,255,255,.12);
+      background: rgba(255,255,255,.06);
+    }
+
+    .players{
+      margin-left:auto;
+      font-size: 11px;
+      color: rgba(255,255,255,.72);
+      display:flex;
+      align-items:center;
+      gap: 6px;
+    }
+
+    /* ===== Right Sidebar ===== */
+    aside.right{
+      grid-row: 2;
+      padding: 14px;
+      display:flex;
+      flex-direction:column;
+      gap: 12px;
+      min-width:0;
+    }
+
+    .right .head{
+      display:flex;
+      justify-content:space-between;
+      align-items:center;
+      padding: 6px 6px 2px;
+    }
+
+    .right .head h2{ margin:0; font-size: 20px; }
+
+    .lib{
+      display:flex;
+      flex-direction:column;
+      gap: 10px;
+      margin-top: 4px;
+    }
+
+    .lib-item{
+      display:flex;
+      align-items:center;
+      gap: 12px;
+      padding: 12px;
+      border-radius: 18px;
+      background: rgba(255,255,255,.05);
+      border: 1px solid rgba(255,255,255,.10);
+      box-shadow: 0 10px 24px rgba(0,0,0,.22);
+      position:relative;
+      overflow:hidden;
+    }
+
+    .lib-item::before{
+      content:"";
+      position:absolute; inset:-20px;
+      background:
+        radial-gradient(240px 140px at 20% 30%, rgba(255,255,255,.16), transparent 62%),
+        radial-gradient(260px 160px at 80% 70%, rgba(255,255,255,.10), transparent 62%);
+      filter: url(#lgDisplace);
+      opacity:.55;
+      mix-blend-mode: overlay;
+      pointer-events:none;
+    }
+
+    .mini{
+      width: 52px; height: 52px;
+      border-radius: 16px;
+      border: 1px solid rgba(255,255,255,.10);
+      background:
+        radial-gradient(circle at 30% 25%, rgba(255,255,255,.26), rgba(255,255,255,0) 55%),
+        linear-gradient(135deg, rgba(255,120,160,.55), rgba(110,90,255,.55));
+      box-shadow: 0 12px 20px rgba(0,0,0,.22);
+      flex: 0 0 52px;
+    }
+
+    .lib-text{ min-width:0; }
+    .lib-text b{ display:block; font-size: 13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .lib-text .meta{ margin-top: 6px; }
+
+    .download{
+      width: 36px; height: 36px;
+      border-radius: 14px;
+      display:grid;
+      place-items:center;
+      border: 1px solid rgba(255,255,255,.12);
+      background: rgba(255,255,255,.06);
+      margin-left:auto;
+    }
+
+    /* ===== Top bar components ===== */
+    .input{
+      height: 52px;
+      width: 100%;
+      border-radius: 18px;
+      border: 1px solid rgba(255,255,255,.10);
+      background: rgba(255,255,255,.06);
+      color: rgba(255,255,255,.92);
+      outline:none;
+      padding: 0 14px 0 44px;
+      font-size: 13px;
+    }
+
+    .input::placeholder {
+      color: var(--muted);
+    }
+
+    .search .bar::before{
+      content:"";
+      position:absolute;
+      left: 16px; top: 50%;
+      width: 18px; height: 18px;
+      transform: translateY(-50%);
+      background:
+        radial-gradient(circle at 45% 45%, rgba(255,255,255,.95) 0 2px, transparent 3px),
+        radial-gradient(circle at 60% 60%, transparent 0 7px, rgba(255,255,255,.95) 7px 8px, transparent 9px);
+      opacity:.85;
+      filter: drop-shadow(0 6px 10px rgba(0,0,0,.25));
+      border-radius: 99px;
+    }
+
+    .profile{
+      display:flex;
+      align-items:center;
+      gap: 10px;
+    }
+
+    .avatar{
+      width: 34px; height: 34px;
+      border-radius: 14px;
+      background:
+        radial-gradient(circle at 30% 30%, rgba(255,255,255,.25), transparent 55%),
+        linear-gradient(135deg, rgba(255,120,180,.7), rgba(120,90,255,.7));
+      border: 1px solid rgba(255,255,255,.12);
+      box-shadow: 0 10px 18px rgba(0,0,0,.22);
+    }
+
+    .who{
+      display:flex;
+      flex-direction:column;
+      line-height: 1.05;
+    }
+    .who b{ font-size: 13px; }
+    .who span{ font-size: 11px; color: rgba(255,255,255,.64); }
+
+    .icon-btn{
+      width: 52px; height: 52px;
+      border-radius: 18px;
+      display:grid;
+      place-items:center;
+      border: 1px solid rgba(255,255,255,.10);
+      background: rgba(255,255,255,.06);
+    }
+
+    /* ===== Responsive ===== */
+    @media (max-width: 1180px){
+      .app{
+        grid-template-columns: 240px 1fr;
+        grid-template-rows: 86px auto auto;
+      }
+      aside.right{ grid-column: 1 / -1; }
+      main{ grid-column: 2; }
+    }
+
+    @media (max-width: 920px){
+      .app{ grid-template-columns: 1fr; grid-template-rows: 86px auto auto auto; }
+      .brand{ width:auto; }
+      aside.left{ grid-column: 1; }
+      main{ grid-column: 1; }
+      .hero{ grid-template-columns: 1fr; height:auto; }
+      .hero-art{ min-height: 260px; }
+    }
+
+    /* Reduce blur for users who prefer it */
+    @media (prefers-reduced-transparency: reduce){
+      .glass{
+        backdrop-filter:none;
+        -webkit-backdrop-filter:none;
+        background: rgba(20,0,30,.65);
+      }
+      .glass::before, .glass::after{ opacity:.25; }
+    }
+
+    @media (prefers-reduced-motion: reduce){
+      .glass.is-ripple, .glass.is-ripple:hover{ transition:none; transform:none; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- SVG filter defs: turbulence + displacement maps.
+       Works best in Chromium. Firefox supports filter on normal layers;
+       backdrop-filter is supported but compositing differs.
+  -->
+  <svg id="filters" xmlns="http://www.w3.org/2000/svg" version="1.1" width="0" height="0" aria-hidden="true">
+    <filter id="lgDisplace" x="-20%" y="-20%" width="140%" height="140%" color-interpolation-filters="sRGB">
+      <feTurbulence type="turbulence" baseFrequency="0.015" numOctaves="2" seed="9" result="turb" />
+      <feDisplacementMap in="SourceGraphic" in2="turb" scale="18" xChannelSelector="R" yChannelSelector="G" />
+    </filter>
+
+    <filter id="lgDisplaceStrong" x="-25%" y="-25%" width="150%" height="150%" color-interpolation-filters="sRGB">
+      <feTurbulence type="turbulence" baseFrequency="0.022" numOctaves="2" seed="13" result="turb" />
+      <feDisplacementMap in="SourceGraphic" in2="turb" scale="28" xChannelSelector="R" yChannelSelector="G" />
+    </filter>
+
+    <!-- Animated version for subtle "liquid" drift (used by a dedicated overlay element) -->
+    <filter id="lgDisplaceAnim" x="-25%" y="-25%" width="150%" height="150%" color-interpolation-filters="sRGB">
+      <feTurbulence type="turbulence" baseFrequency="0.012" numOctaves="2" seed="5" result="turb">
+        <animate attributeName="baseFrequency" dur="8s" values="0.010;0.014;0.010" repeatCount="indefinite" />
+      </feTurbulence>
+      <feDisplacementMap in="SourceGraphic" in2="turb" scale="20" xChannelSelector="R" yChannelSelector="G">
+        <animate attributeName="scale" dur="7s" values="16;22;16" repeatCount="indefinite" />
+      </feDisplacementMap>
+    </filter>
+  </svg>
+
+  <div class="app">
+    <header>
+      <div class="brand glass">
+        <div class="logo" aria-hidden="true"></div>
+        <div class="title">
+          <strong>My Dashboard</strong>
+        </div>
+      </div>
+
+      <div class="search">
+        <div class="bar glass">
+          <input class="input" type="search" placeholder="Search for games..." aria-label="Search" />
+        </div>
+      </div>
+
+      <div class="top-actions">
+        <div class="icon-btn glass is-ripple" title="Notifications" aria-label="Notifications">
+          <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M15 17H9"/>
+            <path d="M18 8a6 6 0 10-12 0c0 7-3 7-3 7h18s-3 0-3-7"/>
+          </svg>
+        </div>
+        <div class="pill glass is-ripple profile" aria-label="Profile">
+          <div class="avatar" aria-hidden="true"></div>
+          <div class="who">
+            <b>Alex Ryan</b>
+            <span>@alex.gg</span>
+          </div>
+          <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="opacity:.75">
+            <path d="M6 9l6 6 6-6"/>
+          </svg>
+          <div class="sheen" aria-hidden="true"></div>
+        </div>
+      </div>
+    </header>
+
+    <aside class="left glass is-ripple">
+      <nav class="nav">
+        <a href="#" class="active">
+          <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M3 12h18M3 6h18M3 18h18"/>
+          </svg>
+          Game's List
+        </a>
+        <a href="#">
+          <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
+          </svg>
+          Explore Store
+        </a>
+        <a href="#">
+          <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M17 20h5-5m0 0h-5m5 0v-5m-5 5h5-5m0 0v5-5m-8-5H2h5m0 0H7v5m0-5V9m5 11V4m0 16h5-5m-5 0h-5 5m8-16h5-5m0 0h-5m5 0v5-5m-5 0h-5 5m0 0V4v5"/>
+          </svg>
+          Friends
+        </a>
+        <a href="#">
+          <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M2 10h20M2 14h20"/>
+          </svg>
+          Payments
+        </a>
+        <a href="#">
+          <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M15 17H9"/>
+            <path d="M18 8a6 6 0 10-12 0c0 7-3 7-3 7h18s-3 0-3-7"/>
+          </svg>
+          Notifications
+        </a>
+      </nav>
+
+      <div class="divider"></div>
+
+      <div class="nav">
+        <h4 style="font-size: 12px; color: var(--muted); padding: 0 12px 6px;">ONLINE PLAYERS</h4>
+        <a href="#">
+          <div class="avatar" style="width:24px; height:24px; border-radius:12px; flex:0 0 24px;" aria-hidden="true"></div>
+          Esther Howard
+        </a>
+        <a href="#">
+          <div class="avatar" style="width:24px; height:24px; border-radius:12px; flex:0 0 24px;" aria-hidden="true"></div>
+          Jacob Jones
+        </a>
+        <a href="#">
+          <div class="avatar" style="width:24px; height:24px; border-radius:12px; flex:0 0 24px;" aria-hidden="true"></div>
+          Cody Fisher
+        </a>
+        <a href="#">
+          <div class="avatar" style="width:24px; height:24px; border-radius:12px; flex:0 0 24px;" aria-hidden="true"></div>
+          Alex Rayhan
+        </a>
+      </div>
+
+      <div class="sidebar-footer">
+        <div class="logout">
+          <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4"/>
+            <polyline points="16 17 21 12 16 7"/>
+            <line x1="21" y1="12" x2="9" y2="12"/>
+          </svg>
+          Log Out
+        </div>
+      </div>
+    </aside>
+
+    <main>
+      <div class="hero glass is-ripple">
+        <div class="hero-left">
+          <div class="badge">
+            <svg class="ico" style="width:16px; height:16px; opacity:1;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M13 10V3L4 14h7v7l9-11h-7z"/>
+            </svg>
+            Popular
+          </div>
+          <h1>Marvel's Spider-Man Remastered</h1>
+          <p class="sub">Marvel's Spider-Man Remastered is a 2020 remastered version of the 2018 action-adventure game developed by Insomniac Games and published by Sony Interactive Entertainment. The game follows Peter Parker as he balances his life as Spider-Man and fights crime in New York City.</p>
+          <div class="cta-row">
+            <button class="btn primary">Book Now</button>
+          </div>
+          <div class="pager">
+            <div class="dots">
+              <div class="dot on"></div>
+              <div class="dot"></div>
+              <div class="dot"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="hero-art">
+          <!-- Improved SVG approximation of Spider-Man pose -->
+          <svg viewBox="0 0 400 300" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+            <defs>
+              <filter id="heroBlur">
+                <feGaussianBlur in="SourceGraphic" stdDeviation="2" />
+              </filter>
+            </defs>
+            <rect width="400" height="300" fill="url(#grad)" />
+            <linearGradient id="grad" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stop-color="rgba(255,0,0,0.6)" />
+              <stop offset="100%" stop-color="rgba(0,0,255,0.6)" />
+            </linearGradient>
+            <!-- Improved Spider-Man silhouette with more details -->
+            <path d="M200 80 c-30 0 -50 30 -50 60 s20 60 50 60 s50 -30 50 -60 s-20 -60 -50 -60 m-30 60 l-50 60 m100 0 l50 60 m-100 60 l-40 60 m80 0 l40 60" stroke="white" stroke-width="12" fill="none" stroke-linecap="round" filter="url(#heroBlur)" />
+            <path d="M180 100 c-10 20 -10 40 0 60 m40 0 c10 -20 10 -40 0 -60" stroke="white" stroke-width="8" fill="none" stroke-linecap="round" filter="url(#heroBlur)" />
+          </svg>
+          <div class="caption">
+            <div class="stat">
+              <b>1/5</b>
+              <span>Progress</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <section>
+        <div class="section-title">
+          <h2>You Might Also Like</h2>
+        </div>
+        <div class="rail">
+          <div class="card glass is-ripple">
+            <div class="thumb"></div>
+            <h3>Apex Legends IX</h3>
+            <div class="meta">
+              <div class="tag">Strategy</div>
+              <div class="tag">Battle Royale</div>
+              <div class="players">
+                <svg class="ico" style="width:14px; height:14px;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/>
+                  <circle cx="9" cy="7" r="4"/>
+                  <path d="M23 21v-2a4 4 0 00-3-3.87"/>
+                  <path d="M16 3.13a4 4 0 010 7.75"/>
+                </svg>
+                2.5k Players
+              </div>
+            </div>
+          </div>
+
+          <div class="card glass is-ripple">
+            <div class="thumb"></div>
+            <h3>Overwatch. Strategic</h3>
+            <div class="meta">
+              <div class="tag">Strategy</div>
+              <div class="tag">Shooter</div>
+              <div class="players">
+                <svg class="ico" style="width:14px; height:14px;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/>
+                  <circle cx="9" cy="7" r="4"/>
+                  <path d="M23 21v-2a4 4 0 00-3-3.87"/>
+                  <path d="M16 3.13a4 4 0 010 7.75"/>
+                </svg>
+                2.5k Players
+              </div>
+            </div>
+          </div>
+
+          <div class="card glass is-ripple">
+            <div class="thumb"></div>
+            <h3>Marvel Rivals</h3>
+            <div class="meta">
+              <div class="tag">Video Game</div>
+              <div class="tag">Multiplayer</div>
+              <div class="players">
+                <svg class="ico" style="width:14px; height:14px;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/>
+                  <circle cx="9" cy="7" r="4"/>
+                  <path d="M23 21v-2a4 4 0 00-3-3.87"/>
+                  <path d="M16 3.13a4 4 0 010 7.75"/>
+                </svg>
+                2.5k Players
+              </div>
+            </div>
+          </div>
+
+          <div class="card glass is-ripple">
+            <div class="thumb"></div>
+            <h3>Street Fighter Four</h3>
+            <div class="meta">
+              <div class="tag">Strategy</div>
+              <div class="tag">Fighting</div>
+              <div class="players">
+                <svg class="ico" style="width:14px; height:14px;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/>
+                  <circle cx="9" cy="7" r="4"/>
+                  <path d="M23 21v-2a4 4 0 00-3-3.87"/>
+                  <path d="M16 3.13a4 4 0 010 7.75"/>
+                </svg>
+                2.5k Players
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <aside class="right glass is-ripple">
+      <div class="head">
+        <h2>In Library</h2>
+        <svg class="ico" style="width:18px; height:18px; opacity:.75;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M6 9l6 6 6-6"/>
+        </svg>
+      </div>
+
+      <div class="lib">
+        <div class="lib-item is-ripple">
+          <div class="mini" aria-hidden="true"></div>
+          <div class="lib-text">
+            <b>Clash of Clan Emulator</b>
+            <div class="meta">
+              <div class="tag">Strategy</div>
+              <div class="tag">Battle Royale</div>
+            </div>
+          </div>
+          <div class="download">
+            <svg class="ico" style="width:16px; height:16px;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M16.5 12L12 16.5m0 0L7.5 12m4.5 4.5V3"/>
+            </svg>
+          </div>
+        </div>
+
+        <div class="lib-item is-ripple">
+          <div class="mini" aria-hidden="true"></div>
+          <div class="lib-text">
+            <b>NFS Hot Pursuit</b>
+            <div class="meta">
+              <div class="tag">Racing</div>
+              <div class="tag">JDM</div>
+            </div>
+          </div>
+          <div class="download">
+            <svg class="ico" style="width:16px; height:16px;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M16.5 12L12 16.5m0 0L7.5 12m4.5 4.5V3"/>
+            </svg>
+          </div>
+        </div>
+
+        <div class="lib-item is-ripple">
+          <div class="mini" aria-hidden="true"></div>
+          <div class="lib-text">
+            <b>Ghost of Tsushima</b>
+            <div class="meta">
+              <div class="tag">Strategy</div>
+              <div class="tag">Open World</div>
+            </div>
+          </div>
+          <div class="download">
+            <svg class="ico" style="width:16px; height:16px;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M16.5 12L12 16.5m0 0L7.5 12m4.5 4.5V3"/>
+            </svg>
+          </div>
+        </div>
+
+        <div class="lib-item is-ripple">
+          <div class="mini" aria-hidden="true"></div>
+          <div class="lib-text">
+            <b>Overwatch Two</b>
+            <div class="meta">
+              <div class="tag">Strategy</div>
+              <div class="tag">Shooter</div>
+            </div>
+          </div>
+          <div class="download">
+            <svg class="ico" style="width:16px; height:16px;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M16.5 12L12 16.5m0 0L7.5 12m4.5 4.5V3"/>
+            </svg>
+          </div>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+</body>
+</html>
